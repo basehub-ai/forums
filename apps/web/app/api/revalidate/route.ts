@@ -1,5 +1,14 @@
+import { createHash, timingSafeEqual } from "node:crypto"
 import { revalidatePath, revalidateTag } from "next/cache"
 import { z } from "zod"
+
+// Compare secrets in constant time. Both sides are hashed so the buffers are
+// always the same length; a missing value never matches.
+const isValidSecret = (received: string, expected: string | undefined) => {
+  if (!expected) return false
+  const hash = (value: string) => createHash("sha256").update(value).digest()
+  return timingSafeEqual(hash(received), hash(expected))
+}
 
 export const POST = async (request: Request) => {
   const { secret, paths, tags } = z
@@ -10,7 +19,7 @@ export const POST = async (request: Request) => {
     })
     .parse(await request.json())
 
-  if (secret !== process.env.REVALIDATE_SECRET) {
+  if (!isValidSecret(secret, process.env.REVALIDATE_SECRET)) {
     return Response.json({ error: "Invalid secret" }, { status: 401 })
   }
 
